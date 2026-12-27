@@ -11,7 +11,6 @@ PayGuard upgrades EVM smart accounts to post-quantum authentication using BNB Ch
 
 - **Precompile `0x71` (ML-DSA-65) live**: `eth_call` with a real `@noble/post-quantum` signature returns `0x...01` (`valid: true`); tampered signature returns `0x...00` (`valid: false`). Tested via [mlDsa65Signer.test.ts](packages/pq-sdk/src/signer/mlDsa65Signer.test.ts) and live Chapel `eth_call`.
 - **Precompile `0x72` (SLH-DSA-SHA2-128s) live**: `eth_call` with `pubKey (32B) || msg (32B) || sig (7856B)` returns `0x...01` (`valid: true`); tampered signature returns `0x...00` (`valid: false`). (`msg || pubKey || sig` returns `0x...00`.)
-- **Real Nym Mixnet routing (`@nymproject/mix-fetch` `3.1.2` / `smolmix`)**: Live BSC Chapel `eth_blockNumber`, `eth_call 0x71`, and `eth_call 0x72` verified through the Nym mixnet; source IP changed from `117.134.210.65` (clearnet) to `207.244.254.173` (Nym exit IPR). Full measurements and clearnet bypass guard (`ClearnetBypassError`) documented in [ROUTING_REPORT.md](ROUTING_REPORT.md).
 - **End-to-end EntryPoint v0.7 `handleOps` (hardened account `0x0493...`)**:
   - Valid ML-DSA-65 UserOp (`nonce 0`): [`0x9483d911cc56be3338a16835d27fa315f07caf7eda4c544ec5696a19e32b26a9`](https://testnet.bscscan.com/tx/0x9483d911cc56be3338a16835d27fa315f07caf7eda4c544ec5696a19e32b26a9) (`status: 1`, `gasUsed: 261,138`, block `150861513`).
   - Tampered ML-DSA-65 UserOp (`nonce 1`): rejected with `FailedOp(0, "AA24 signature error")` (`0x220266b6...`).
@@ -30,18 +29,17 @@ PayGuard upgrades EVM smart accounts to post-quantum authentication using BNB Ch
 - **Hardfork dependency**: `0x71` and `0x72` require the BNB Chain Hooke hardfork (BEP-736).
 - **Hybrid `ecrecover` + PQ dual-auth not implemented**: `PayGuardPQAccount.validateUserOp` currently verifies PQ signatures (`0x71` / `0x72`) only.
 - **Zama / FHE**: Out of scope for this submission (future work only).
-- **BscScan source verification**: Pending (`BSCSCAN_API_KEY` not configured in environment).
 
 ## Deployed Contracts — BSC Chapel Testnet (`chainId 97`)
 
-| Contract | Address |
-|---|---|
-| `PQVerifierLib` | `0x8d209b6811B0ed2257b47C16ea19C78a05BE5115` |
-| `PayGuardPolicyGuard` | `0xbB5b2d1BA91b7b5474620eAaf162f6976Fca51b8` |
-| `PayGuardPQAccount` | `0x0493736C47b66d126843Eb9De8a66681819A8898` |
-| `PayGuardPaymaster` | `0x2BA2BD0666b20254be3459345EA3aebfB660ac5a` |
-| `PayGuardStealthRegistry` | `0x6E64a252b1Ac9D9B20a83D5d438084F0424d6036` |
-| Verified EntryPoint v0.7 ML-DSA-65 UserOp Tx | [`0x9483d911cc56be3338a16835d27fa315f07caf7eda4c544ec5696a19e32b26a9`](https://testnet.bscscan.com/tx/0x9483d911cc56be3338a16835d27fa315f07caf7eda4c544ec5696a19e32b26a9) |
+| Contract | Address | Verification |
+|---|---|---|
+| `PQVerifierLib` | `0x8d209b6811B0ed2257b47C16ea19C78a05BE5115` | [BscScan Verified](https://testnet.bscscan.com/address/0x8d209b6811b0ed2257b47c16ea19c78a05be5115#code) |
+| `PayGuardPolicyGuard` | `0xbB5b2d1BA91b7b5474620eAaf162f6976Fca51b8` | [BscScan Verified](https://testnet.bscscan.com/address/0xbb5b2d1ba91b7b5474620eaaf162f6976fca51b8#code) |
+| `PayGuardPQAccount` | `0x0493736C47b66d126843Eb9De8a66681819A8898` | [BscScan Verified](https://testnet.bscscan.com/address/0x0493736c47b66d126843eb9de8a66681819a8898#code) |
+| `PayGuardPaymaster` | `0x2BA2BD0666b20254be3459345EA3aebfB660ac5a` | [BscScan Verified](https://testnet.bscscan.com/address/0x2ba2bd0666b20254be3459345ea3aebfb660ac5a#code) |
+| `PayGuardStealthRegistry` | `0x6E64a252b1Ac9D9B20a83D5d438084F0424d6036` | [BscScan Verified](https://testnet.bscscan.com/address/0x6e64a252b1ac9d9b20a83d5d438084f0424d6036#code) |
+| Verified EntryPoint v0.7 ML-DSA-65 UserOp Tx | [`0x9483d911cc56be3338a16835d27fa315f07caf7eda4c544ec5696a19e32b26a9`](https://testnet.bscscan.com/tx/0x9483d911cc56be3338a16835d27fa315f07caf7eda4c544ec5696a19e32b26a9) | Confirmed (`status: 1`) |
 
 ## Repository Structure
 
