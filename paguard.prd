@@ -1,0 +1,138 @@
+Product Requirements Document (PRD)
+PayGuard Hybrid Post-Quantum Migration Gateway (Hooke Hardfork / BEP-736)
+Target Network: BNB Smart Chain (BSC) Chapel Testnet & Mainnet Hackathon Track: Nym (Network Privacy for Wallets, Apps and Agents) — BNB Chain Privacy Hackathon (HackQuest) Document Version: 1.1 | Date: December 27, 2026 | Language: Roman Urdu
+---
+1. Product Vision aur Executive Summary
+Yeh gateway PayGuard ko ek standard EVM/ECDSA security middleware layer se upgrade karke Hooke Hardfork (BEP-736) compliant Hybrid Post-Quantum (PQ) Smart Account Gateway banata hai. Is architecture mein classical ECDSA (secp256k1) ke sath NIST-standardized Post-Quantum precompiles 0x71 (ML-DSA-65 / FIPS 204) aur 0x72 (SLH-DSA-SHA2-128s / FIPS 205) ko ERC-4337 v0.7 Account Abstraction ke andar dual-signature (AND / policy-gated) model mein jora gaya hai.
+Is hybrid approach ka sab se bara faida yeh hai ke users aur dApps bina apna existing wallet address badle, bina liquidity migrate kiye, aur bina UX kharab kiye quantum-resistant cryptographic security aur selective visibility hasil kar sakte hain.
+Target Timeline aur Deployment Milestones
+BSC Chapel Testnet Activation: 21 December 2026 (06:30 UTC)
+BSC Mainnet Target: Mid-to-Late January 2027
+BNB Chain Privacy Hackathon Window: 15 December 2026 – 15 January 2027 (23:59 UTC) via HackQuest
+---
+2. BEP-736 Precompile aur Cryptographic Specifications
+Hooke Hardfork (BEP-736) BNB Smart Chain ke EVM execution layer mein do native post-quantum signature verification precompiles introduce karta hai:
+
+Precompile Address
+Algorithm & Standard
+Security Category
+Fixed Gas Cost
+Exact Input Byte Layout
+Primary Role in PayGuard
+
+
+
+
+
+
+
+
+0x71
+ML-DSA-65 (FIPS 204, Lattice-Based)
+NIST Category 3
+9,000 gas (3x ECRECOVER)
+`pubKey (1,952B)
+
+
+msg (32B)
+
+
+sig (3,309B)` = 5,293 bytes exact
+Tier 1: Rozmarra (everyday) transactions aur standard dApp interactions
+0x72
+SLH-DSA-SHA2-128s (FIPS 205, Stateless Hash-Based)
+NIST Category 1/3 Hash-Only
+30,000 gas (10x ECRECOVER)
+`pubKey (32B)
+
+
+msg (32B)
+
+
+sig (7,856B)` = 7,920 bytes exact
+Tier 2: High-value transfers, PQ key rotation, aur cold-guardian recovery
+
+Execution Semantics aur Security Invariants
+Raw Byte Packing (No Selector / No ABI Padding): Dono precompiles ko raw concatenated bytes (abi.encodePacked) ke sath STATICCALL kiya jata hai. Kisi bhi kisam ka 4-byte function selector ya 32-byte word padding shamil nahi hogi.
+Non-Reverting Return Convention: Dono precompiles read-only hain. Valid signature hone par yeh 32-byte big-endian 1 return karte hain. Invalid byte length, malformed encoding, ya galat signature par yeh revert karne ke bajaye 0 return karte hain.
+Strict Verification Guard: Smart contract ko laazmi तौर par check karna hoga:
+require(ok && result.length == 32 && abi.decode(result, (uint256)) == 1, "PQ_VERIFY_FAILED");
+---
+3. PayGuard Hybrid Architecture (Dual-Auth aur Policy Engine)
+Dual-Signature Policy Tiers
+Tier 1 — Standard / Everyday Operations: Classical ECDSA (ecrecover, 3,000 gas) + ML-DSA-65 (0x71, 9,000 gas) dual verification. Dono signatures ka pass hona zaroori hai taake agar future mein ECDSA quantum attack se break ho ya kisi lattice assumption mein kamzori nikle, tab bhi account mehfooz rahe.
+Tier 2 — High-Value Transfers, Key Rotation aur Recovery: Classical ECDSA + SLH-DSA-SHA2-128s (0x72, 30,000 gas) ya multi-sig threshold. SLH-DSA sirf cryptographic hash functions par mabni hai, is liye yeh lattice-based cryptography ke khilaf conservative fallback aur cold-guardian recovery provide karta hai.
+Replay Protection aur Domain Binding
+Sign hone wale 32-byte userOpHash digest mein block.chainid (Chapel Testnet 97), PayGuardPQAccount address, EntryPoint v0.7 address, aur ERC-4337 nonce ko sakhti se bind kiya jata hai taake cross-chain replay ya signature malleability attacks mumkin na hon.
+On-Chain Key Storage Optimization (Rogue-Key Prevention)
+Har transaction par 1,952-byte ML-DSA public key ko storage slots mein rakhna bohot mehnga hota hai (~61 storage slots). Is liye PayGuardPQAccount on-chain sirf keccak256(pqPubKey) (32-byte commitment hash) store karta hai.
+Jab UserOperation aati hai, account pehle keccak256(submittedPqPubKey) == storedPubKeyHash verify karta hai (taake attacker apni key + valid signature bhej kar rogue-key injection na kar sake) aur phir us key ko 0x71 precompile ko pass karta hai.
+---
+4. End-to-End Execution Flow (5 Stages)
+Stage 1 — Client Hybrid Signing (@payguard/pq-sdk WASM): Client ERC-4337 v0.7 PackedUserOperation tayyar karta hai aur 32-byte userOpHash par dual signature (65B ECDSA + 5,261B ML-DSA-65 ya 7,888B SLH-DSA-128s payload) generate karta hai.
+Stage 2 — Privacy Transport & Paymaster Sponsorship: UserOp privacy-preserving transport (Nym mixnet / stealth RPC relay) ke zariye PayGuardPaymaster tak jata hai. Paymaster account eligibility aur PQ byte lengths validate karke paymasterAndData sign karta hai taake ~84k–126k+ extra calldata gas sponsor ho sake.
+Stage 3 — Custom PQ-Aware ERC-4337 Bundler Simulation: Bundler oversized payloads (> 5.3 KB / > 7.9 KB) accept karta hai, verificationGasLimit >= 150,000 gas buffer enforce karta hai, aur banned-opcode compliance check ke baad EntryPoint.handleOps submit karta hai.
+Stage 4 — On-Chain Dual Verification (0x71 / 0x72): PayGuardPQAccount.validateUserOp pehle ecrecover (jab tak ECDSA sunset switch off hai) aur phir PQVerifierLib ke zariye 0x71 ya 0x72 par STATICCALL execute karta hai.
+Stage 5 — Policy Guard & Paymaster Settlement: PayGuardPolicyGuard spending caps, timelocked recovery, aur selective visibility rules check karke target protocol call karta hai, aur postOp mein Paymaster deposit se actual gas settle hoti hai.
+---
+5. Module-by-Module Breakdown (Structured Learning & Building Flow)
+Har module ko Backend Engineering Concepts -> EVM/Solidity Mechanics -> Security Guardrails -> PayGuard Integration ke structured flow mein design kiya gaya hai:
+Module 1: Raw Byte Packing & Precompile Adapter (PQVerifierLib.sol)
+Focus: Backend binary serialization banaam Solidity abi.encodePacked aur low-level staticcall.
+Deliverable: Exact byte-length assertions (5,293B vs 7,920B), zero-padding prevention, aur non-reverting 0 return handling.
+Module 2: PayGuard Hybrid Smart Account (PayGuardPQAccount.sol)
+Focus: ERC-4337 IAccount.validateUserOp lifecycle, ECDSA + PQ hybrid routing, keccak256 public-key commitment registry, aur amount-based Tier 1 / Tier 2 routing.
+Module 3: Security Guardrails & Policy Registry (PayGuardPolicyGuard.sol)
+Focus: Pre-execution risk firewall—daily/per-tx spending caps, session-key expiry, 48-hour timelocked guardian recovery, aur ECDSA Sunset Switch (jab user mukammal Post-Quantum mode par shift hona chahe).
+Module 4: Client SDK, Bundler & Paymaster Relayer (@payguard/pq-sdk)
+Focus: Off-chain Rust/WASM FIPS 204 & FIPS 205 keygen/signing, calldata packing, aur PayGuardPaymaster gas sponsorship pipeline.
+Module 5: Privacy & Selective Visibility Layer (Hackathon Track Bridge)
+Focus: Ephemeral/stealth receiving addresses aur encrypted policy/intent metadata taake public settlement ke sath user ki financial books private rahein.
+---
+6. Payload Size aur ERC-4337 Bundler Simulation Guardrails
+
+Signature Scheme
+Public Key Size
+Signature Size
+Total Auth Payload
+Ratio vs ECDSA
+Extra Calldata Gas (~16 gas/byte)
+Precompile Execution Gas
+ECDSA (secp256k1)
+20B (address derived)
+65 bytes
+65 bytes
+1x
+Baseline
+3,000 gas
+ML-DSA-65 (0x71)
+1,952 bytes
+3,309 bytes
+5,261 bytes
+~81x
+~84,176 gas
+9,000 gas
+SLH-DSA-128s (0x72)
+32 bytes
+7,856 bytes
+7,888 bytes
+~121x
+~126,208 gas
+30,000 gas
+
+Critical Bundler & Simulation Rules
+Oversized Calldata Guardrails: Public ERC-4337 mempools aksar UserOp size par strict limits rakhte hain. PayGuard ek dedicated PQ-aware bundler endpoint aur preVerificationGas calculation use karega jo 5.3 KB–8.0 KB calldata ko accommodate kare.
+Gas Estimation Dummy Signatures (eth_estimateUserOperationGas): Kyunki 0x71 aur 0x72 fixed gas charge karte hain, gas estimation ke dauran valid-length dummy PQ payloads (5,293B / 7,920B) pass karna lazmi hai warna gas under-estimate hogi.
+ERC-4337 Validation Compliance: validateUserOp mein koi bhi banned opcode (TIMESTAMP, BLOCKHASH, ORIGIN, COINBASE) ya unassociated external storage access allowed nahi hoga.
+Bundler Trust Boundary: Bundler sirf transaction relay karta hai; woh user ke funds move nahi kar sakta jab tak on-chain 0x71 ya 0x72 user ka valid PQ signature verify na kar le.
+---
+7. BNB Chain Privacy Hackathon Alignment (Rules & Deliverables)
+Core Thesis & Partner Track Fit
+Selective Visibility ("Public Settlement, Private Books"): On-chain settlement public aur verifiable rehta hai, jabke user ki key-rotation history, RPC IP metadata, aur spending policy limits private rakhi jati hain.
+Track: Nym (Network Privacy for Wallets, Apps and Agents): Client aur bundler/Paymaster ke darmiyan JSON-RPC traffic ko Nym mixnet ke zariye route karke network-level IP surveillance rokna.
+Future Work (Out of Scope for Current Submission): Encrypted spending caps aur confidential policy thresholds (Zama / FHE).
+Mandatory HackQuest Submission Checklist (Deadline: Jan 15, 2027, 23:59 UTC)
+Public Open-Source GitHub Repository: Complete Solidity contracts, @payguard/pq-sdk, README setup guide, verified BSC Chapel Testnet contract addresses, aur >= 2 successful testnet transactions.
+Live Working Web Demo: Publicly accessible frontend (bina private login gate ke) jo BSC Chapel Testnet par hybrid PQ UserOp flow dikhaye.
+Video Pitch (<= 3 Minutes): End-to-end architecture, BEP-736 0x71/0x72 verification, aur privacy threat model ka live demonstration.
+Public X (Twitter) Post / Thread: PayGuard Hybrid PQ Migration Gateway ka launch post jo @BNBChain aur #BNBHack ko tag kare (exact product name tamam 4 submission links mein consistent hona chahiye).
