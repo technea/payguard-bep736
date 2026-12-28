@@ -78,7 +78,10 @@ export function createNymTransportAdapter(config: NymTransportConfig): BundlerRp
 
     if (!mixFetchReady) {
       mixFetchReady = (async () => {
-        const mod = await import("@nymproject/mix-fetch");
+        // Optional Node/browser runtime dependency: loaded lazily so bundlers
+        // that do not include @nymproject/mix-fetch (WASM/smolmix) still build.
+        const pkgName = "@nymproject/mix-fetch";
+        const mod = await import(/* webpackIgnore: true */ pkgName);
         await mod.setupMixTunnel();
         return mod.mixFetch as typeof fetch;
       })();

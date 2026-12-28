@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@noble/post-quantum": "0.8.1",
     "@payguard/pq-sdk": "file:../../packages/pq-sdk",
     "lucide-react": "^0.475.0",
     "next": "^15.2.0",
